@@ -198,5 +198,21 @@ code, out = run(r, "session_brief.py")
 expect("brief lists the card but not the context file", "- demo (updated " in out and "demo.context" not in out, out)
 expect("brief counts the item asked over 7 days ago", "waiting on owner: 3 (1 asked over 7 days ago" in out, out)
 
+# 8. when the brief itself fails, Claude Code sees the message on stdout; JSON harnesses keep stdout clean
+FORCE = ("import os, runpy, sys\n"
+         "def boom(*a, **k):\n    raise RuntimeError('forced test failure')\n"
+         "os.listdir = os.scandir = boom\n"
+         "script = sys.argv[1]\nsys.argv = [script] + sys.argv[2:]\n"
+         "runpy.run_path(script, run_name='__main__')\n")
+brief = os.path.join(r, "tools", "session_brief.py")
+for extra, stream in (([], "stdout"), (["--harness", "claude"], "stdout"),
+                      (["--harness", "codex"], "stderr"), (["--harness=cursor"], "stderr")):
+    p = subprocess.run([sys.executable, "-I", "-B", "-c", FORCE, brief, "--root", r, *extra],
+                       capture_output=True, text=True, env=ENV, stdin=subprocess.DEVNULL)
+    shown, other = (p.stdout, p.stderr) if stream == "stdout" else (p.stderr, p.stdout)
+    expect(f"brief failure with {extra or 'no --harness'} -> exit 0, message on {stream} only",
+           p.returncode == 0 and "Pantheon brief failed: forced test failure" in shown
+           and "Pantheon brief failed" not in other, (p.returncode, p.stdout, p.stderr))
+
 print(f"\n{len(failures)} failed expectation(s)")
 sys.exit(1 if failures else 0)

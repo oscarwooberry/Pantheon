@@ -947,7 +947,16 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as exc:  # degrade loudly, never block the session
-        print(f"[Pantheon brief failed: {exc}; read CORE.md and projects/state/ by hand]", file=sys.stderr)
+        # Claude Code adds stdout to the agent's context, so the agent sees the failure there;
+        # the other harnesses read JSON from stdout, so for them the message goes to stderr.
+        harness = "claude"
+        for i, arg in enumerate(sys.argv):
+            if arg.startswith("--harness="):
+                harness = arg.split("=", 1)[1]
+            elif arg == "--harness" and i + 1 < len(sys.argv):
+                harness = sys.argv[i + 1]
+        print(f"[Pantheon brief failed: {exc}; read CORE.md and projects/state/ by hand]",
+              file=sys.stdout if harness == "claude" else sys.stderr)
 ````
 
 #### File: `tools/promote.py`
