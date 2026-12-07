@@ -11,11 +11,11 @@ A private/ folder created here is made readable by its owner only.
 It then prints the blanks left in each new file (<FILL: ...> markers, and <OWNER> when
 --owner is not given) and the next steps with the folder's real paths filled in: router
 rows for the optional parts, the adapter for each agent tool named in --tools, and the hook
-settings for Claude Code.
+settings for each supported agent tool.
 
 Usage:
   python3 scaffold.py --target ~/rules [--owner "Alex"] [--with research,papers,coverage]
-                      [--tools claude,codex,gemini,cursor] [--dry-run]
+                      [--tools claude,codex,gemini,antigravity,cursor] [--dry-run]
   python3 scaffold.py --list
 Without the skill, add --blueprint PANTHEON_BLUEPRINT.md (the standalone blueprint file).
 Standard library only.
@@ -33,7 +33,7 @@ DEFAULT_BLUEPRINT = os.path.join(os.path.dirname(HERE), "references", "BLUEPRINT
 HEAD = re.compile(r"^#### (?:File: `([^`]+)`|(Directories))(?:\s+\(optional: ([a-z-]+)\))?\s*$")
 DIR_LINE = re.compile(r"^\s*([^\s(]+)\s*(?:\(optional: ([a-z-]+)\))?\s*$")
 BLANK = re.compile(r"<FILL:[^>\n]*>|<OWNER>")
-TOOLS = ("claude", "codex", "gemini", "cursor")
+TOOLS = ("claude", "codex", "gemini", "antigravity", "cursor")
 ROUTER_ROWS = {
     "coverage": "| Migrating an older instruction file | `COVERAGE.md` |",
     "papers": "| Work on a paper, report or other deliverable | its digest in `papers/` (made from `papers/_TEMPLATE.md`) |",
@@ -83,9 +83,51 @@ def adapter_lines(tools, core_shown, core_abs):
         out.append(f'Gemini CLI: the line "{pointer}" in ~/.gemini/GEMINI.md '
                    f"({keep if exists('~/.gemini/GEMINI.md') else 'run mkdir -p ~/.gemini, then create the file'}). "
                    "Use this pointer, not a symlink: /memory add writes into this file.")
+    if "antigravity" in tools:
+        out.append(f'Antigravity: keep existing guidance in ~/.gemini/config/AGENTS.md and add: "{pointer}"')
     if "cursor" in tools:
         out.append(f'Cursor: Settings > Rules > User Rules: "{pointer}"')
     return out
+
+
+def print_promotion_hooks(tools, target):
+    brief = f"python3 {shlex.quote(os.path.join(target, 'tools', 'session_brief.py'))} --promote --root {shlex.quote(target)}"
+    if "codex" in tools:
+        hooks = {"hooks": {
+            "SessionStart": [{"matcher": "startup|resume|clear|fork", "hooks": [
+                {"type": "command", "command": brief + " --harness codex"}]}],
+            "PostCompact": [{"hooks": [
+                {"type": "command", "command": brief + " --harness codex --event compact"}]}],
+        }}
+        print("Optional Codex promotion hooks: merge into ~/.codex/hooks.json after the folder check. "
+              "Keep existing entries and review these definitions in Settings > Hooks or /hooks.")
+        print(json.dumps(hooks, indent=2))
+    if "antigravity" in tools:
+        hooks = {"pantheon": {"SessionStart": [
+            {"type": "command", "command": brief + " --harness antigravity"}
+        ]}}
+        print("Optional Antigravity promotion hook: merge into ~/.gemini/config/hooks.json after "
+              "the folder check. Keep existing entries and verify it in a new conversation.")
+        print(json.dumps(hooks, indent=2))
+
+    if "gemini" in tools:
+        hooks = {"hooksConfig": {"enabled": True}, "hooks": {
+            "SessionStart": [{"hooks": [
+                {"type": "command", "name": "pantheon-promotion", "command": brief + " --harness gemini"}]}],
+            "PreCompress": [{"hooks": [
+                {"type": "command", "name": "pantheon-promotion", "command": brief + " --harness gemini --event compact"}]}],
+        }}
+        print("Optional Gemini CLI promotion hooks: merge into ~/.gemini/settings.json after the folder "
+              "check. Keep existing entries and verify the hook in a new session.")
+        print(json.dumps(hooks, indent=2))
+    if "cursor" in tools:
+        hooks = {"version": 1, "hooks": {
+            "sessionStart": [{"command": brief + " --harness cursor"}],
+            "preCompact": [{"command": brief + " --harness cursor --event compact"}],
+        }}
+        print("Optional Cursor promotion hooks: merge into ~/.cursor/hooks.json after the folder "
+              "check. Keep existing entries and verify the hook in a new agent session.")
+        print(json.dumps(hooks, indent=2))
 
 
 def main():
@@ -174,6 +216,7 @@ def main():
     for p in kept:
         print(f"  = {p} (exists; left unchanged)")
     if a.dry_run:
+        print_promotion_hooks(tools, target)
         return 0
 
     private = os.path.join(target, "private")
@@ -238,6 +281,7 @@ def main():
         payload = json.dumps({"tool_name": "Edit", "tool_input": {"file_path": core_abs}})
         print("   Then test the guard without editing anything; this must print the block message and 2:")
         print(f"   echo {shlex.quote(payload)} | {guard}; echo $?")
+    print_promotion_hooks(tools, target)
     return 0
 
 

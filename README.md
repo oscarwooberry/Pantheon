@@ -2,7 +2,7 @@
 
 One folder of rules, live project state and records that every AI coding agent you use loads at the start of a session.
 
-AI agents forget everything between sessions, and each tool keeps its own instruction file. Pantheon sets up a **knowledge folder** (default `~/rules`) that fixes both. Claude Code, Codex CLI, Gemini CLI and Cursor all load the same small `CORE.md`. It routes them to the rules for each kind of task and to a live state card for each project, so a new session, or a different agent, carries on where the last one stopped.
+AI agents forget everything between sessions, and each tool keeps its own instruction file. Pantheon sets up a **knowledge folder** (default `~/rules`) that fixes both. Claude Code, Codex, Antigravity, Gemini CLI and Cursor all load the same small `CORE.md`. It routes them to the rules for each kind of task and to a live state card for each project, so a new session, or a different agent, carries on where the last one stopped.
 
 Pantheon ships only the structure. Every rule in it is a starting point for you to replace with your own.
 
@@ -20,9 +20,9 @@ Pantheon ships only the structure. Every rule in it is a starting point for you 
 - **Privacy by design.**
   - `private/` is readable by its owner only, and is never synced or committed.
   - You list your own private terms in `private/scan_terms.txt`; the checker fails if any of them turns up outside `private/`.
-- **Optional Claude Code hooks.**
-  - **Session-start brief:** at startup, resume, `/clear` and after a compaction, it promotes the candidates that are ready, then prints a brief of at most 2 KB.
-  - **Pre-tool guard:** blocks agent edits to protected files and to the agent tools' configuration. It reads shell commands the way the shell does, including what runs inside `sh -c`, `eval`, `$( )` and backticks.
+- **Optional hooks.**
+  - **Session brief and memory promotion:** All five supported agents can promote ready candidates automatically once their startup hook is installed. Claude Code and Codex also promote after compaction. Gemini CLI and Cursor promote before compaction.
+  - **Claude Code pre-tool guard:** blocks agent edits to protected files and to the agent tools' configuration. It reads shell commands the way the shell does, including what runs inside `sh -c`, `eval`, `$( )` and backticks.
 - **A hygiene checker.** `tools/check_folder.py` checks size budgets, router paths, stale cards, waiting items with no date or past 7 days, blanks left to fill, the staging backlog and private terms.
 - **Optional parts:**
   - `research`: four research ledgers;
@@ -77,14 +77,16 @@ python3 pantheon/scripts/scaffold.py --target ~/rules --owner "<your name>"
 
 Then follow blueprint section 10, "Setting it up, step by step". You can add these options:
 - `--with research,papers,coverage` for the optional parts;
-- `--tools claude,codex,gemini,cursor` to get the wiring printed for each tool.
+- `--tools claude,codex,gemini,antigravity,cursor` to get the wiring printed for each tool.
+
+The scaffold prints the optional promotion hooks for the selected agents. Review and merge them into the indicated configuration files, and approve them in the agent if prompted. A fresh download contains the setup, and automatic promotion begins after that one-time configuration.
 
 The scaffold never overwrites an existing file.
 
 ## Using it day to day
 
 - **Start a session as usual.** The agent loads `CORE.md`, reads the files its router names for the task, and reads the project's state card.
-- **Something worth keeping:** the agent stages it in `cache/staging/`, and it is promoted at the next session start.
+- **Something worth keeping:** the agent stages it in `cache/staging/`. A configured promotion hook processes it at startup. In sessions without that hook, the agent runs `python3 ~/rules/tools/promote.py` after staging.
 - **A rule that failed:** the agent appends a proposal and tells you in one line. You approve or reject it by typing in that session.
 - **Changing a protected file:** start a maintenance session with `RULES_UNLOCK=1`, for example `RULES_UNLOCK=1 claude`.
 - **Weekly:** run `python3 ~/rules/tools/check_folder.py` and fix what it reports.

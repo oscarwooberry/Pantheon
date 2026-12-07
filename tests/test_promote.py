@@ -4,6 +4,8 @@ RULES_DIR is removed from every child's environment and --root is always given, 
 outside the scratch dir is read or written."""
 import hashlib
 import importlib.util
+import json
+import shlex
 import os
 import shutil
 import subprocess
@@ -271,6 +273,58 @@ expect("REQUIRE_OTHER_TOOL -> claude/main checked by codex/review promoted", res
 p = subprocess.run([sys.executable, "-I", "-B", os.path.join(R, "tools", "check_folder.py"), "--root", R],
                    capture_output=True, text=True, env=ENV)
 expect("check_folder after promotion -> 0 fail", p.stdout.strip().splitlines()[-1].startswith("0 fail"), p.stdout)
+
+# Run the exact commands printed for each new hook against a disposable folder.
+hook_root = fresh("folder for hook commands", "")
+generated = subprocess.run(
+    [sys.executable, "-I", "-B", os.path.join(skill, "scripts", "scaffold.py"),
+     "--target", hook_root, "--tools", "claude,codex,antigravity,gemini,cursor"],
+    capture_output=True, text=True, env=ENV, check=True,
+).stdout
+
+
+def hook_config(label):
+    start = generated.index("\n{", generated.index(label)) + 1
+    return json.JSONDecoder().raw_decode(generated[start:])[0]
+
+
+claude = hook_config("Optional Claude Code hooks")["hooks"]
+codex = hook_config("Optional Codex promotion hooks")["hooks"]
+agy = hook_config("Optional Antigravity promotion hook")["pantheon"]
+gemini = hook_config("Optional Gemini CLI promotion hooks")["hooks"]
+cursor = hook_config("Optional Cursor promotion hooks")["hooks"]
+commands = [
+    ("Claude startup", claude["SessionStart"][0]["hooks"][0]["command"], ()),
+    ("Claude compact", claude["SessionStart"][1]["hooks"][0]["command"], ()),
+    ("SessionStart", codex["SessionStart"][0]["hooks"][0]["command"],
+     ("hookSpecificOutput", "additionalContext")),
+    ("PostCompact", codex["PostCompact"][0]["hooks"][0]["command"],
+     ("hookSpecificOutput", "additionalContext")),
+    ("Antigravity", agy["SessionStart"][0]["command"], ("injectSteps", 0, "systemMessage", "systemMessage")),
+    ("Gemini startup", gemini["SessionStart"][0]["hooks"][0]["command"],
+     ("hookSpecificOutput", "additionalContext")),
+    ("Gemini compact", gemini["PreCompress"][0]["hooks"][0]["command"], ("systemMessage",)),
+    ("Cursor startup", cursor["sessionStart"][0]["command"], ("additional_context",)),
+    ("Cursor compact", cursor["preCompact"][0]["command"], ("user_message",)),
+]
+stage(hook_root, "pending.md", note("Pending fixture", verified="false"), "An unverified fixture.")
+for event, command, keys in commands:
+    title = f"{event} promotes verified fixture"
+    stage(hook_root, "ready.md", note(title), "A verified fixture.")
+    env = {**ENV, "RULES_DIR": os.path.join(work, "wrong-root")} if keys else ENV
+    proc = subprocess.run(shlex.split(command), input="{}", capture_output=True, text=True,
+                          env=env, check=True)
+    payload = json.loads(proc.stdout) if keys else proc.stdout
+    if event in ("SessionStart", "PostCompact"):
+        expect(f"{event} sets the Codex event name",
+               payload["hookSpecificOutput"]["hookEventName"] == event, payload)
+    context = payload
+    for key in keys:
+        context = context[key]
+    expect(title, title in context and staged(hook_root) == ["pending.md"], context)
+    subprocess.run(shlex.split(command), input="{}", capture_output=True, text=True, env=ENV, check=True)
+    expect(f"{event} repeat does not duplicate memory",
+           text(hook_root, "memory/INDEX.md").count(title) == 1, context)
 
 print(f"\n{len(failures)} failed expectation(s)")
 sys.exit(1 if failures else 0)

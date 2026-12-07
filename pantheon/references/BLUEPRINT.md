@@ -17,7 +17,7 @@ You can use it in two ways:
   python3 -c 'import re,sys; t=open(sys.argv[1],encoding="utf-8").read(); open("scaffold.py","x",encoding="utf-8").write(re.search(r"(?ms)^#### Script: `scaffold.py`\n````python\n(.*?)\n````$",t).group(1)+"\n")' PANTHEON_BLUEPRINT.md
   python3 scaffold.py --blueprint PANTHEON_BLUEPRINT.md --target ~/rules --owner "<name>" --dry-run
   ```
-  Show the owner the list, then run the second command again without `--dry-run`. Add `--with research,papers,coverage` for optional parts and `--tools claude,codex,gemini,cursor` for the tools to wire. The script creates every file in Appendices A and B, fills in the owner's name and the folder's path in the Markdown and text files, copies the scripts exactly, never overwrites a file, makes `private/` readable by its owner only, and prints the blanks to fill and the next steps. Then continue with section 10, step 2.
+  Show the owner the list, then run the second command again without `--dry-run`. Add `--with research,papers,coverage` for optional parts and `--tools claude,codex,gemini,antigravity,cursor` for the tools to wire. The script creates every file in Appendices A and B, fills in the owner's name and the folder's path in the Markdown and text files, copies the scripts exactly, never overwrites a file, makes `private/` readable by its owner only, and prints the blanks to fill and the next steps. Then continue with section 10, step 2.
 
 ## Contents
 1. The idea
@@ -176,8 +176,9 @@ Each tool gets a small adapter that points at `CORE.md`. To change a rule, edit 
 | Tool | Adapter |
 |---|---|
 | Claude Code | Add the import line `@~/rules/CORE.md` to `~/.claude/CLAUDE.md` (create the file if it is missing). |
-| Codex CLI | `~/.codex/AGENTS.md` as a symlink to `~/rules/CORE.md` (run `mkdir -p ~/.codex` first). |
+| Codex (desktop or CLI) | `~/.codex/AGENTS.md` as a symlink to `~/rules/CORE.md` (run `mkdir -p ~/.codex` first). |
 | Gemini CLI | `~/.gemini/GEMINI.md` holding the line "Before any task, read ~/rules/CORE.md and follow its router." Use this pointer, not a symlink: Gemini's `/memory add` appends to this file, and through a symlink it would write into `CORE.md`. |
+| Antigravity | Add a pointer to the chosen rules folder in `~/.gemini/config/AGENTS.md`, preserving existing guidance. |
 | Cursor | Settings → Rules → User Rules: "Before any task, read ~/rules/CORE.md and follow its router." |
 
 - **An instruction file is already there?** Keep it. Add the adapter line at its top and leave the rest; for Codex, add the line "Before any task, read ~/rules/CORE.md and follow its router." instead of making a symlink. Then move its rules into the folder over time, recording where each went in `COVERAGE.md` (where two rules conflict, the stricter one holds until you decide), and delete a moved line from the old file only with your yes. Once only the adapter line is left, you may rename the old file to `<name>.superseded_<UTC>` and wire the plain adapter. Never overwrite it.
@@ -210,7 +211,7 @@ Claude Code wiring: merge this into `~/.claude/settings.json`, keeping every ent
   }
 }
 ```
-- In Claude Code, a pre-tool hook that exits with code 2 blocks the call and shows its message to the agent, and a session-start hook's output is added to the session's context. The brief reads which kind of start it was (startup, resume, clear or compact) from the hook's input; the second entry names `--event compact` so the reminder prints even if that input changes. `--promote` lets the brief write to `memory/` and `cache/staging/`; without it the brief only reads, and agents run `tools/promote.py` themselves. Hooks may take effect at once or only in a new session, so wire them last, after `check_folder.py` passes: once the guard is active, fixing a protected file needs a session started with `RULES_UNLOCK=1`. Other tools have their own hook formats; the scripts read Claude Code's JSON input, so adapt that part for them.
+- In Claude Code, a pre-tool hook that exits with code 2 blocks the call and shows its message to the agent, and a session-start hook's output is added to the session's context. The brief reads which kind of start it was (startup, resume, clear or compact) from the hook's input; the second entry names `--event compact` so the reminder prints even if that input changes. `--promote` lets the brief write to `memory/` and `cache/staging/`; without it the brief only reads, and agents run `tools/promote.py` themselves. Hooks may take effect at once or only in a new session, so wire them last, after `check_folder.py` passes: once the guard is active, fixing a protected file needs a session started with `RULES_UNLOCK=1`. The guard wiring shown here is for Claude Code.
 - The hooks need `python3` on the PATH (check with `python3 --version`; a new Mac may first need the Command Line Tools). A hook that cannot run does not block anything, so test the guard right after wiring it, with a fake call rather than a real edit: `echo '{"tool_name":"Edit","tool_input":{"file_path":"/ABSOLUTE/PATH/rules/CORE.md"}}' | python3 /ABSOLUTE/PATH/rules/tools/guard.py; echo $?` must print the block message and `2`. The guard logs each block to `improve/EVENTS.jsonl` with the time, this machine's host name and a short summary, so this test leaves one `deny` line there.
 - What the guard blocks: edits of protected files, which include everything in `memory/`, so knowledge enters memory only through `tools/promote.py` and its checks; shell commands that write, copy or redirect into them; deleting, moving or overwriting the folder, a folder above it, or a protected path. Its `EXTRA_PROTECTED` list holds the agent tools' configuration files; keep it in step with `CORE.md` section 5.
 - To apply a change you approved to a protected file, start a maintenance session with the variable set, for example `RULES_UNLOCK=1 claude`. An agent inside a normal session cannot set it for the running guard.
@@ -218,6 +219,11 @@ Claude Code wiring: merge this into `~/.claude/settings.json`, keeping every ent
 - The guard reads a shell command the way the shell does, quotes included, so searching a protected file for a pattern such as `"a|b"` is not blocked; it also checks the commands inside `sh -c`, `eval`, `$( )` and backticks. It is still a speed bump for honest agents, not a sandbox: a program can write a file in ways the guard does not parse, such as a Python one-liner. The rules in `CORE.md` still apply.
 
 Checks worth adding to the guard once a prose rule has failed twice, for example: deleting any file outside `cache/`; destructive git commands (force push, hard reset) on shared branches; commit messages with lines you don't want; starting costly jobs or paid services without your OK; recursive scans of very large folders.
+
+
+**Codex and Antigravity:** Run the scaffold with `--tools codex,antigravity --dry-run` and merge the separately printed hook definitions into the indicated user files after review. Both call the same verified promotion code as Claude Code. Codex runs it on `SessionStart` and `PostCompact`; approve the hook definitions in the desktop app’s Settings > Hooks or in the CLI’s `/hooks`. Antigravity runs it on `SessionStart`. The Antigravity adapter uses the startup event only. Use one promotion hook per event, and keep the manual promotion command for sessions without a hook. For an existing folder, scaffold a separate scratch folder to get the updated `tools/session_brief.py`. Review the diff before replacing the installed script. The scaffold preserves existing files.
+
+**Gemini CLI and Cursor:** Select `--tools gemini,cursor` to print the corresponding setup. Gemini CLI promotes on `SessionStart` and `PreCompress` using `~/.gemini/settings.json`. Cursor promotes on `sessionStart` and `preCompact` using `~/.cursor/hooks.json`. Startup supplies the brief to the agent. The two pre-compaction hooks perform promotion and show its status before compaction. These recipes use a shell with `python3` on PATH.
 
 ## 8. Changing the rules
 The loop is **observe → audit → batch → you approve → apply and test → log → sync**.
@@ -864,6 +870,7 @@ def main():
     ap.add_argument("--event", help="startup, resume, clear or compact (default: from the hook's input)")
     ap.add_argument("--promote", action="store_true",
                     help="first promote the staged candidates that pass the checks (tools/promote.py)")
+    ap.add_argument("--harness", choices=("claude", "codex", "antigravity", "gemini", "cursor"), default="claude")
     ap.add_argument("--root", default=os.environ.get("RULES_DIR") or DEFAULT_ROOT)
     args = ap.parse_args()
     event = args.event or hook_source() or "startup"
@@ -915,14 +922,32 @@ def main():
     if len(data) > MAX_BYTES:
         out = (data[:MAX_BYTES].decode("utf-8", errors="ignore").rstrip()
                + f"\n[brief cut at {MAX_BYTES} bytes; read projects/state/ directly]\n")
-    sys.stdout.write(out)
+    if args.harness == "codex":
+        hook_event = "PostCompact" if event == "compact" else "SessionStart"
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": hook_event, "additionalContext": out,
+        }}))
+    elif args.harness == "antigravity":
+        print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": out}}]}))
+    elif args.harness == "gemini":
+        response = ({"systemMessage": news[0]} if news else {}) if event == "compact" else {
+            "hookSpecificOutput": {"additionalContext": out},
+        }
+        print(json.dumps(response))
+    elif args.harness == "cursor":
+        response = ({"user_message": news[0]} if news else {}) if event == "compact" else {
+            "additional_context": out,
+        }
+        print(json.dumps(response))
+    else:
+        sys.stdout.write(out)
 
 
 if __name__ == "__main__":
     try:
         main()
     except Exception as exc:  # degrade loudly, never block the session
-        print(f"[Pantheon brief failed: {exc}; read CORE.md and projects/state/ by hand]")
+        print(f"[Pantheon brief failed: {exc}; read CORE.md and projects/state/ by hand]", file=sys.stderr)
 ````
 
 #### File: `tools/promote.py`
@@ -1912,11 +1937,11 @@ A private/ folder created here is made readable by its owner only.
 It then prints the blanks left in each new file (<FILL: ...> markers, and <OWNER> when
 --owner is not given) and the next steps with the folder's real paths filled in: router
 rows for the optional parts, the adapter for each agent tool named in --tools, and the hook
-settings for Claude Code.
+settings for each supported agent tool.
 
 Usage:
   python3 scaffold.py --target ~/rules [--owner "Alex"] [--with research,papers,coverage]
-                      [--tools claude,codex,gemini,cursor] [--dry-run]
+                      [--tools claude,codex,gemini,antigravity,cursor] [--dry-run]
   python3 scaffold.py --list
 Without the skill, add --blueprint PANTHEON_BLUEPRINT.md (the standalone blueprint file).
 Standard library only.
@@ -1934,7 +1959,7 @@ DEFAULT_BLUEPRINT = os.path.join(os.path.dirname(HERE), "references", "BLUEPRINT
 HEAD = re.compile(r"^#### (?:File: `([^`]+)`|(Directories))(?:\s+\(optional: ([a-z-]+)\))?\s*$")
 DIR_LINE = re.compile(r"^\s*([^\s(]+)\s*(?:\(optional: ([a-z-]+)\))?\s*$")
 BLANK = re.compile(r"<FILL:[^>\n]*>|<OWNER>")
-TOOLS = ("claude", "codex", "gemini", "cursor")
+TOOLS = ("claude", "codex", "gemini", "antigravity", "cursor")
 ROUTER_ROWS = {
     "coverage": "| Migrating an older instruction file | `COVERAGE.md` |",
     "papers": "| Work on a paper, report or other deliverable | its digest in `papers/` (made from `papers/_TEMPLATE.md`) |",
@@ -1984,9 +2009,51 @@ def adapter_lines(tools, core_shown, core_abs):
         out.append(f'Gemini CLI: the line "{pointer}" in ~/.gemini/GEMINI.md '
                    f"({keep if exists('~/.gemini/GEMINI.md') else 'run mkdir -p ~/.gemini, then create the file'}). "
                    "Use this pointer, not a symlink: /memory add writes into this file.")
+    if "antigravity" in tools:
+        out.append(f'Antigravity: keep existing guidance in ~/.gemini/config/AGENTS.md and add: "{pointer}"')
     if "cursor" in tools:
         out.append(f'Cursor: Settings > Rules > User Rules: "{pointer}"')
     return out
+
+
+def print_promotion_hooks(tools, target):
+    brief = f"python3 {shlex.quote(os.path.join(target, 'tools', 'session_brief.py'))} --promote --root {shlex.quote(target)}"
+    if "codex" in tools:
+        hooks = {"hooks": {
+            "SessionStart": [{"matcher": "startup|resume|clear|fork", "hooks": [
+                {"type": "command", "command": brief + " --harness codex"}]}],
+            "PostCompact": [{"hooks": [
+                {"type": "command", "command": brief + " --harness codex --event compact"}]}],
+        }}
+        print("Optional Codex promotion hooks: merge into ~/.codex/hooks.json after the folder check. "
+              "Keep existing entries and review these definitions in Settings > Hooks or /hooks.")
+        print(json.dumps(hooks, indent=2))
+    if "antigravity" in tools:
+        hooks = {"pantheon": {"SessionStart": [
+            {"type": "command", "command": brief + " --harness antigravity"}
+        ]}}
+        print("Optional Antigravity promotion hook: merge into ~/.gemini/config/hooks.json after "
+              "the folder check. Keep existing entries and verify it in a new conversation.")
+        print(json.dumps(hooks, indent=2))
+
+    if "gemini" in tools:
+        hooks = {"hooksConfig": {"enabled": True}, "hooks": {
+            "SessionStart": [{"hooks": [
+                {"type": "command", "name": "pantheon-promotion", "command": brief + " --harness gemini"}]}],
+            "PreCompress": [{"hooks": [
+                {"type": "command", "name": "pantheon-promotion", "command": brief + " --harness gemini --event compact"}]}],
+        }}
+        print("Optional Gemini CLI promotion hooks: merge into ~/.gemini/settings.json after the folder "
+              "check. Keep existing entries and verify the hook in a new session.")
+        print(json.dumps(hooks, indent=2))
+    if "cursor" in tools:
+        hooks = {"version": 1, "hooks": {
+            "sessionStart": [{"command": brief + " --harness cursor"}],
+            "preCompact": [{"command": brief + " --harness cursor --event compact"}],
+        }}
+        print("Optional Cursor promotion hooks: merge into ~/.cursor/hooks.json after the folder "
+              "check. Keep existing entries and verify the hook in a new agent session.")
+        print(json.dumps(hooks, indent=2))
 
 
 def main():
@@ -2075,6 +2142,7 @@ def main():
     for p in kept:
         print(f"  = {p} (exists; left unchanged)")
     if a.dry_run:
+        print_promotion_hooks(tools, target)
         return 0
 
     private = os.path.join(target, "private")
@@ -2139,6 +2207,7 @@ def main():
         payload = json.dumps({"tool_name": "Edit", "tool_input": {"file_path": core_abs}})
         print("   Then test the guard without editing anything; this must print the block message and 2:")
         print(f"   echo {shlex.quote(payload)} | {guard}; echo $?")
+    print_promotion_hooks(tools, target)
     return 0
 
 

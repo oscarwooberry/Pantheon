@@ -22,9 +22,9 @@ Pantheon builds and maintains a knowledge folder: one directory (default `~/rule
    - which agent tools the owner uses (default: Claude Code only);
    - the name agents should call the owner;
    - optional parts (default: none): `research` (four research ledgers), `papers` (one digest of settled decisions per deliverable), `coverage` (a map for migrating older instruction files; default yes when `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or `~/.gemini/GEMINI.md` already exists);
-   - Claude Code hooks (default: yes). Say that they go in `~/.claude/settings.json` and so run in every project: at each session start they promote checked candidates into memory and add a brief of at most 2 KB to the context, and the guard blocks agent edits to the folder's protected files and to the agent tools' configuration files.
+   - Optional hooks for the selected agents. Codex supports startup and post-compaction promotion; Antigravity supports conversation startup; Gemini CLI and Cursor support startup and pre-compaction promotion. Claude Code hooks (default: yes). Say that they go in `~/.claude/settings.json` and so run in every project: at each session start they promote checked candidates into memory and add a brief of at most 2 KB to the context, and the guard blocks agent edits to the folder's protected files and to the agent tools' configuration files.
 2. Preview, then create:
-   `python3 <this skill's folder>/scripts/scaffold.py --target <dir> --owner "<name>" [--with <parts>] --tools <claude,codex,gemini,cursor> --dry-run`
+   `python3 <this skill's folder>/scripts/scaffold.py --target <dir> --owner "<name>" [--with <parts>] --tools <claude,codex,gemini,antigravity,cursor> --dry-run`
    Leave out `--with` when no optional part is wanted. Show the owner the list. If the target folder is new or empty, run the same command without `--dry-run`; if it already holds files, wait for the owner's yes first. The script never overwrites a file, makes `private/` owner-only, and prints the blanks per file and the next steps with the owner's paths filled in.
 3. Fill `CORE.md` with the owner, one blank at a time:
    - §1: how to address them, language, tone;
@@ -40,7 +40,7 @@ Pantheon builds and maintains a knowledge folder: one directory (default `~/rule
    - If a tool's instruction file already exists, keep it: add the adapter line at its top and leave the rest (for Codex, the pointer line instead of the symlink). Then move its rules into the folder, recording where each landed in `COVERAGE.md` (keep the stricter rule where two conflict); delete a moved line from the old file only with the owner's yes.
    - Give agents write access to the folder from any project (Claude Code: `permissions.additionalDirectories`).
    - Fill the Wiring section of `README.md`.
-   - Wire the hooks last, if wanted (section 7), and only after `python3 <dir>/tools/check_folder.py` reports `0 fail`: they may take effect at once, after which fixing a protected file needs the owner's unlock. Check that `python3 --version` works, then merge the printed JSON into `~/.claude/settings.json`, keeping every existing entry.
+   - Wire the hooks last, if wanted (section 7), and only after `python3 <dir>/tools/check_folder.py` reports `0 fail`: they may take effect at once, after which fixing a protected file needs the owner's unlock. Check that `python3 --version` works, then merge each printed JSON configuration into its labeled file, keeping existing entries. Review the Codex definitions in Settings > Hooks or `/hooks`.
 8. Verify, and report each result:
    - `python3 <dir>/tools/check_folder.py`: its last line must start with `0 fail`. Each remaining WARN names a blank or a step still open.
    - `python3 <dir>/tools/session_brief.py` prints the brief, and `python3 <dir>/tools/promote.py --dry-run` says there are no candidates yet.
