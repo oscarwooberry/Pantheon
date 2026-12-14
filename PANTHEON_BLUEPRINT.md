@@ -160,13 +160,15 @@ When a proposal is applied, a line is appended under it: `Status: applied <UTC>,
 
 **Memory and promotion.** Knowledge enters memory only through promotion, so memory grows by itself without letting unchecked claims in.
 1. A session writes a candidate to `cache/staging/<short-name>.md`, copied from `memory/_TEMPLATE.md`: its kind, a title, who built it, who checked it and how, the evidence file and its sha256, and the claim in at most five lines.
-2. `tools/promote.py` checks it: the fields its kind needs; `verified: true`; for a finding or a dead end, a checker who is not the builder; an evidence file that is on this machine and still matches its sha256; a title not already in its ledger; and no private term, secret-shaped string, invisible character or wording that reads like an instruction or an approval.
+2. `tools/promote.py` checks it: the fields its kind needs; `verified: true`; for a finding or a dead end, a checker who is not the builder (a finding not yet checked may instead enter as `status: unverified`, see below); an evidence file that is on this machine and still matches its sha256; a title not already in its ledger; and no private term, secret-shaped string, invisible character or wording that reads like an instruction or an approval.
 3. A candidate that passes is appended to its ledger with the next ID (`M-`, `F-`, `N-`, `Q-` or `H-` and a number), gets a line in `memory/INDEX.md`, and moves to `cache/staging/promoted/`. One that fails stays where it is, and the brief says why at every session start.
 4. With hooks wired, promotion runs at every session start and after every compaction; any session may also run `python3 ~/rules/tools/promote.py` (add `--dry-run` to only check).
 
 An entry is never edited or deleted: a correction is a new entry with `supersedes: <ID>`. `memory/README.md` lists the fields each kind needs. Checking by a different session is the minimum; a model from a different provider is better (section 9).
 
-**Research ledgers (optional).** Four files in `memory/research/`, filled by promotion (kinds `finding`, `negative`, `quirk` and `hypothesis`): **findings** (verified results with status, scope, n and evidence); **banked negatives** (dead ends, each with a *reopen condition*, so a failure does not harden into dogma when the setup changes); **quirks** (tool and model traps, reusable tricks); **open hypotheses** (unverified, each with its cheapest kill test; never cited as fact). Agents read them before designing a new experiment.
+**Unverified findings.** Waiting for a second checker can mean a real result is never recorded. So a finding may enter as `status: unverified`: it still needs its evidence file and sha256, but no checker. Its entry and the research index mark it UNVERIFIED, and the brief counts the open ones. Whoever first relies on it recounts it from the evidence file; a checked finding with `supersedes: <its ID>` then closes it (it may keep the same title, and corrected numbers go in its claim). Dead ends and anything marked `high_stakes: true` cannot use this tier, because a wrong negative stops future work.
+
+**Research ledgers (optional).** Four files in `memory/research/`, filled by promotion (kinds `finding`, `negative`, `quirk` and `hypothesis`): **findings** (verified results with status, scope, n and evidence); **banked negatives** (dead ends, each with a *reopen condition*, so a failure does not harden into dogma when the setup changes); **quirks** (tool and model traps, reusable tricks); **open hypotheses** (unverified, each with its cheapest kill test; never cited as fact). After every promotion, `tools/promote.py` rebuilds `memory/research/INDEX.md`: one row per entry with its ID, status (UNVERIFIED, or superseded and by what), project, date, `ledger:line`, title and tags. Agents read the index first and open only the entries they need, so the ledgers can grow without every session reading all of them. The index starts with a digest of the four ledgers; when they change without it, the brief says the index is out of date (`promote.py --reindex` rebuilds it). Agents read them before designing a new experiment.
 
 **Private files.** `PRIVATE.md` names the categories and keywords of what must not leave the machine: unpublished ideas, collaborators' unshared material, data under an agreement, your conversations with agents. `access.md` says where credentials live (a password-manager entry, an ssh host alias), never the credentials themselves. `scan_terms.txt` lists words the checker must never find outside `private/`.
 
@@ -504,10 +506,13 @@ Branch/Head: <repo branch @ commit, or N/A>
 | kind | Ledger | Needs, besides `title` and `built_by` |
 |---|---|---|
 | `note` | `memory/notes.md` | `verified: true`, `check` |
-| `finding` | `memory/research/findings.md` | `verified: true`, `checked_by` (not the builder), `check`, `scope`, `evidence`, `sha256`; optional `n`, `status` |
+| `finding` | `memory/research/findings.md` | `verified: true`, `checked_by` (not the builder), `check`, `scope`, `evidence`, `sha256`; optional `n`, `status`, `tags` |
+| `finding`, not yet checked | `memory/research/findings.md` | `status: unverified`, `scope`, `evidence`, `sha256`; no checker, and not `verified: true` or `high_stakes: true` |
 | `negative` | `memory/research/banked-negatives.md` | as a finding, plus `reopen_if` |
 | `quirk` | `memory/research/quirks.md` | `verified: true`, `check` |
 | `hypothesis` | `memory/research/open-hypotheses.md` | `kill_test` (it stays unverified) |
+
+**Unverified findings.** When no one else can check a result yet, stage it as a finding with `status: unverified`. It enters with its evidence and is marked UNVERIFIED in its ledger and the index. Recount it from the evidence file before quoting it. To close it, stage a checked finding (`verified: true`, a checker who is not the builder) with `supersedes: <its ID>`; it may keep the same title, and corrected numbers go in its claim. A negative, or anything marked `high_stakes: true`, cannot use this tier.
 
 The research kinds need the research part. A candidate is also refused when a `<…>` placeholder is left; the claim is over five lines or 700 characters; the title is already in its ledger; the evidence file is missing on this machine, is over 200 MB, or no longer matches its `sha256` (a waiting candidate's evidence is hashed again at every session start, so large files slow the start); or the text holds a term from `private/scan_terms.txt`, a secret-shaped string, an invisible formatting character, or wording that reads like an instruction or an approval for agents.
 ````
@@ -526,12 +531,13 @@ check: <what the check did, in one line>
 verified: <true, once a check that could have failed has passed>
 scope: <where the result holds, e.g. which version, input and measure>
 n: <the denominator, for a finding>
-status: <for a finding: confirmed | replicated | refuted | superseded>
+status: <for a finding: confirmed | replicated | refuted | superseded | unverified (not yet checked)>
 evidence: <absolute path of the raw file>
 sha256: <the first 16 or more hex characters of the evidence file's sha256>
 reopen_if: <for a negative: the change that would make it worth trying again>
 kill_test: <for a hypothesis: the cheapest test that could refute it>
-supersedes: <the ID of the entry this one corrects, if any>
+supersedes: <the ID of the entry this one corrects or checks, if any>
+tags: <optional: a few comma-separated words for the research index>
 ---
 <The claim, in one to five lines.>
 ````
@@ -555,12 +561,13 @@ Appended by `tools/promote.py` (kind `note`); never edit or delete an entry. Eac
 #### File: `memory/research/README.md` (optional: research)
 ````markdown
 # Research ledgers
-Read all four before proposing or designing a new experiment. Entries enter only through `tools/promote.py` (`memory/README.md`); a finding or a banked negative needs a checker other than its builder.
+Read the index, then the entries it points to, before proposing or designing a new experiment. Entries enter only through `tools/promote.py` (`memory/README.md`); a finding or a banked negative needs a checker other than its builder, except a finding staged as `status: unverified`.
 
 - `findings.md`: checked results, each with status, scope, n and evidence.
 - `banked-negatives.md`: dead ends, each with a reopen condition.
 - `quirks.md`: tool, model and environment traps; reusable tricks.
 - `open-hypotheses.md`: unverified ideas, each with its cheapest kill test. Never cite one as fact.
+- `INDEX.md`: generated by `tools/promote.py` after every promotion (or `promote.py --reindex`); never edit it. One row per entry: ID, status, project, date, `ledger:line`, title and tags. Read it first, then open only the entries you need. An UNVERIFIED finding has evidence but no checker yet: recount it before quoting it. The session brief says when the index is out of date.
 ````
 
 #### File: `memory/research/findings.md` (optional: research)
@@ -833,6 +840,10 @@ def staging_lines(root, promote):
     passed = [r for r in results if r["id"]]
     refused = [r for r in results if not r["id"]]
     lines = []
+    try:
+        unverified, stale = module.index_state(root)
+    except Exception:
+        unverified, stale = 0, False
     if passed and promote:
         lines.append("Promoted to memory: " + "; ".join(f"{r['id']} {r['title']}" for r in passed))
     elif passed:
@@ -842,6 +853,11 @@ def staging_lines(root, promote):
         more = f"; and {len(refused) - 5} more" if len(refused) > 5 else ""
         lines.append(f"Waiting in cache/staging/ ({len(refused)}): {shown}{more}")
         lines.append(f"Every reason: {command} --dry-run")
+    if unverified:
+        lines.append(f"Unverified findings: {unverified} (UNVERIFIED in memory/research/INDEX.md); "
+                     "recount one from its evidence file before quoting it.")
+    if stale:
+        lines.append(f"memory/research/INDEX.md is out of date; run {command} --reindex")
     lines = [line if len(line) <= 600 else line[:597] + "..." for line in lines]
     return lines, len(refused) + (0 if promote else len(passed))
 
@@ -977,7 +993,16 @@ sha256; a claim of at most five lines and 700 characters; a title not already in
 and no private term (private/scan_terms.txt), secret-shaped string, invisible formatting
 character, or wording that reads like an instruction or an approval for agents.
 
-Usage: python3 promote.py [candidate ...] [--dry-run] [--root PATH]
+Unverified tier: a finding may enter with status: unverified before anyone else has checked it.
+It still needs its evidence file and sha256, but no checker; it may not say verified: true or
+high_stakes: true. Its ledger entry and the research index mark it UNVERIFIED until a checked
+finding with supersedes: <its ID> closes it. A negative always needs its checker.
+
+Research index: with the research part, every promotion rebuilds memory/research/INDEX.md, one
+row per ledger entry (ID, status, project, date, ledger:line, title, tags), headed by a digest
+of the four ledgers so the session brief can tell when it is out of date. --reindex rebuilds it.
+
+Usage: python3 promote.py [candidate ...] [--dry-run] [--reindex] [--root PATH]
 Without candidates it checks every .md file directly in cache/staging/. It exits 1 if any
 candidate is refused. Wired with --promote, the session brief runs it at every session start.
 Standard library only.
@@ -1002,7 +1027,11 @@ KINDS = {  # kind: (ledger, ID prefix, fields needed besides title and built_by)
     "quirk": ("memory/research/quirks.md", "Q", ("verified", "check")),
     "hypothesis": ("memory/research/open-hypotheses.md", "H", ("kill_test",)),
 }
-STATUSES = ("confirmed", "replicated", "refuted", "superseded")
+STATUSES = ("confirmed", "replicated", "refuted", "superseded", "unverified")
+TRUTHY = ("true", "yes", "y", "1")
+RESEARCH = ("finding", "negative", "quirk", "hypothesis")
+INDEX_REL = "memory/research/INDEX.md"
+HEAD_LINE = re.compile(r"^- \*\*([A-Z]-\d+) · (.+?)\*\* \((.*)\)\s*$")
 MAX_LINES, MAX_CHARS, MAX_TITLE, MAX_EVIDENCE = 5, 700, 120, 200 * 1024 * 1024
 PLACEHOLDER = re.compile(r"^<[^<>]*>$|<FILL:")
 SECRETS = (
@@ -1063,13 +1092,24 @@ def check(root, fields, claim, text, terms):
     kind = fields.get("kind", "").lower()
     if kind not in KINDS:
         return f"kind must be one of: {', '.join(KINDS)}", ""
+    status = fields.get("status", "").lower()
+    unverified = kind == "finding" and status == "unverified"
+    if status == "unverified" and kind != "finding":
+        return "status: unverified is allowed only for a finding; a negative always needs its checker", ""
+    if unverified and fields.get("verified", "").lower() == "true":
+        return "verified: true contradicts status: unverified; pick one", ""
+    if unverified and fields.get("high_stakes", "").lower() in TRUTHY:
+        return "high_stakes: true needs a checked finding (verified: true and a checker), not status: unverified", ""
     needed = KINDS[kind][2]
+    if unverified:
+        needed = tuple(k for k in needed if k not in ("verified", "checked_by", "check"))
     missing = [k for k in ("title", "built_by") + needed if not fields.get(k)]
     if missing:
         return f"missing {', '.join(missing)} (memory/README.md lists what a {kind} needs)", ""
-    if kind != "hypothesis" and fields.get("verified", "").lower() != "true":
-        return "verified must be true, set after a check that could have failed", ""
-    if kind in ("finding", "negative"):
+    if kind != "hypothesis" and not unverified and fields.get("verified", "").lower() != "true":
+        return ("verified must be true, set after a check that could have failed"
+                + (" (or, for a finding not yet checked, status: unverified)" if kind == "finding" else "")), ""
+    if kind in ("finding", "negative") and not unverified:
         built, checked = fields["built_by"].strip().lower(), fields["checked_by"].strip().lower()
         if built == checked:
             return "checked_by must name a different session or tool than built_by", ""
@@ -1126,13 +1166,16 @@ def entry(kind, ident, fields, claim, digest, now):
     if facts:
         out.append("  " + " ".join(facts))
     who = f"Built by {fields['built_by']}"
-    if fields.get("checked_by"):
-        who += f"; checked by {fields['checked_by']}"
-    if fields.get("check"):
-        who += f": {fields['check'].rstrip('.')}"
+    if kind == "finding" and fields.get("status", "").lower() == "unverified":
+        who += "; not yet checked: recount it from the evidence file before quoting it"
+    else:
+        if fields.get("checked_by"):
+            who += f"; checked by {fields['checked_by']}"
+        if fields.get("check"):
+            who += f": {fields['check'].rstrip('.')}"
     out.append("  " + who + ".")
     more = [f"{label} {fields[key].rstrip('.')}." for key, label in
-            (("reopen_if", "Reopen if:"), ("kill_test", "Kill test:"), ("supersedes", "Supersedes"))
+            (("reopen_if", "Reopen if:"), ("kill_test", "Kill test:"), ("supersedes", "Supersedes"), ("tags", "Tags:"))
             if fields.get(key)]
     if more:
         out.append("  " + " ".join(more))
@@ -1164,8 +1207,11 @@ def promote_one(root, path, terms, dry_run, now, planned):
         result["message"] = f"{ledger_rel} is missing; add the research part (scaffold --with research) or use kind: note"
         return result
     current = (read(ledger) if exists else "") + planned.get(ledger_rel, "")
-    if f" · {fields['title']}**" in current:
-        result["message"] = f"this title is already in {ledger_rel}; to change an entry, stage a new one with supersedes: <ID>"
+    same_title = re.escape(f" · {fields['title']}**")
+    if re.search(same_title, current) and not (fields.get("supersedes") and re.search(
+            r"\*\*" + re.escape(fields["supersedes"]) + same_title, current)):
+        result["message"] = (f"this title is already in {ledger_rel}; to change an entry, stage a new one with "
+                             "supersedes: <ID> (it may keep the title of the entry it supersedes)")
         return result
     if fields.get("supersedes") and not re.search(r"\*\*" + re.escape(fields["supersedes"]) + " ·", current):
         result["message"] = f"supersedes names {fields['supersedes']}, which is not in {ledger_rel}"
@@ -1198,6 +1244,84 @@ def promote_one(root, path, terms, dry_run, now, planned):
     os.rename(path, dest)
     result["message"] = f"added {ident} to {ledger_rel}; the candidate is kept in cache/staging/promoted/"
     return result
+
+
+def ledger_digest(root):
+    """The first 16 hex characters of a sha256 over the four research ledgers."""
+    h = hashlib.sha256()
+    for kind in RESEARCH:
+        rel = KINDS[kind][0]
+        path = os.path.join(root, rel)
+        h.update(rel.encode() + b"\0" + (read(path).encode("utf-8") if os.path.isfile(path) else b"") + b"\0")
+    return h.hexdigest()[:16]
+
+
+def research_entries(root):
+    """One row per research ledger entry; a superseded entry and an open unverified finding say so."""
+    rows, superseded_by = [], {}
+    for kind in RESEARCH:
+        rel = KINDS[kind][0]
+        path = os.path.join(root, rel)
+        if not os.path.isfile(path):
+            continue
+        row = None
+        for number, line in enumerate(read(path).splitlines(), 1):
+            m = HEAD_LINE.match(line)
+            if m:
+                tags = [t.strip() for t in m.group(3).split(";")]
+                row = {"id": m.group(1), "title": m.group(2), "kind": kind, "where": f"{rel}:{number}",
+                       "status": tags[0] if kind in ("finding", "hypothesis") else kind,
+                       "project": tags[-2] if len(tags) >= 2 else "",
+                       "date": tags[-1].replace("promoted", "").strip()[:10], "tags": ""}
+                rows.append(row)
+            elif row and line.startswith("  "):
+                for old in re.findall(r"\bSupersedes ([A-Z]-\d+)\.", line):
+                    superseded_by[old] = row["id"]
+                t = re.search(r"\bTags: (.*)\.\s*$", line)
+                if t:
+                    row["tags"] = t.group(1)
+            else:
+                row = None
+    for row in rows:
+        if row["id"] in superseded_by:
+            row["status"] = f"superseded by {superseded_by[row['id']]}"
+        elif row["kind"] == "finding" and row["status"] == "unverified":
+            row["status"] = "UNVERIFIED"
+    return rows
+
+
+def write_index(root):
+    """Rebuild memory/research/INDEX.md (generated; never edit it by hand). None without the research part."""
+    if not os.path.isdir(os.path.join(root, "memory", "research")):
+        return None
+    rows = research_entries(root)
+    cell = lambda value: value.replace("|", "\\|")
+    out = ["# Research index",
+           f"<!-- generated by tools/promote.py; never edit by hand | ledger_digest: {ledger_digest(root)} | "
+           f"entries: {len(rows)} -->",
+           "Read this first, then open only the entries you need at ledger:line. Recount an UNVERIFIED finding "
+           "from its evidence file before quoting it.", "",
+           "| ID | Status | Project | Promoted | Where | Title | Tags |", "|---|---|---|---|---|---|---|"]
+    out += ["| " + " | ".join(cell(r[k]) for k in ("id", "status", "project", "date", "where", "title", "tags")) + " |"
+            for r in rows]
+    path = os.path.join(root, INDEX_REL)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    os.replace(path + ".tmp", path)
+    return path
+
+
+def index_state(root):
+    """(open unverified findings, index out of date): what the session brief reports."""
+    if not os.path.isdir(os.path.join(root, "memory", "research")):
+        return 0, False
+    rows = research_entries(root)
+    unverified = sum(1 for r in rows if r["status"] == "UNVERIFIED")
+    path = os.path.join(root, INDEX_REL)
+    if not os.path.isfile(path):
+        return unverified, bool(rows)
+    m = re.search(r"ledger_digest: ([0-9a-f]+)", read(path))
+    return unverified, not m or m.group(1) != ledger_digest(root)
 
 
 def candidates(root):
@@ -1245,6 +1369,8 @@ def run(root, files=None, dry_run=False):
                 results.append(promote_one(root, path, terms, dry_run, now, planned))
             except Exception as exc:  # report it and go on with the next candidate
                 results.append({"file": os.path.basename(path), "id": None, "title": "", "message": f"error: {exc}"})
+        if not dry_run and any(r["id"] for r in results):
+            write_index(root)
         return results
     finally:
         if lock:
@@ -1258,9 +1384,21 @@ def main():
     ap = argparse.ArgumentParser(description="Promote checked candidates from cache/staging/ into memory.")
     ap.add_argument("candidates", nargs="*", help="candidate files (default: every .md file directly in cache/staging/)")
     ap.add_argument("--dry-run", action="store_true", help="check and report only; write nothing")
+    ap.add_argument("--reindex", action="store_true", help="only rebuild memory/research/INDEX.md")
     ap.add_argument("--root", default=os.environ.get("RULES_DIR") or DEFAULT_ROOT)
     args = ap.parse_args()
     root = os.path.abspath(os.path.expanduser(args.root))
+    if args.reindex:
+        lock = take_lock(root)
+        if lock is None:
+            print("Another promotion is running; try again in a minute.")
+            return 1
+        try:
+            path = write_index(root)
+        finally:
+            os.remove(lock)
+        print(f"Rebuilt {INDEX_REL}." if path else "No research part (memory/research/); nothing to index.")
+        return 0
     files = None
     if args.candidates:
         files = []
@@ -2101,7 +2239,7 @@ def main():
         ap.error(f"unknown tool(s): {', '.join(sorted(set(tools) - set(TOOLS)))}; known: {', '.join(TOOLS)}")
 
     target = os.path.abspath(os.path.expanduser(a.target))
-    home = os.path.expanduser("~")
+    home = os.path.abspath(os.path.expanduser("~"))
     if target in (home, os.path.dirname(home), os.sep):
         ap.error("choose a folder of its own, such as ~/rules")
     if os.path.exists(target) and not os.path.isdir(target):

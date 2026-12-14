@@ -14,7 +14,7 @@ Pantheon ships only the structure. Every rule in it is a starting point for you 
   - Each item waiting on you carries the date it was asked. After 7 days it is asked once more, then closed or re-dated.
 - **Append-only records.** Proposals, the changelog, guard events, archives and decision logs are only ever appended to. A file that gets replaced is renamed `<name>.superseded_<UTC>`, never deleted.
 - **Memory that updates itself.** Sessions stage what they learned in `cache/staging/`. `tools/promote.py` moves each candidate into `memory/` once it passes its checks.
-  - A finding or a dead end must be checked by someone other than whoever built it.
+  - A finding or a dead end must be checked by someone other than whoever built it. A finding that no one else can check yet may enter marked UNVERIFIED, with its evidence file; the next session to rely on it recounts it, and a checked entry then replaces it. Dead ends cannot skip the check.
   - A correction is a new entry that supersedes the old one; nothing in memory is edited by hand.
 - **Rule changes you approve.** Agents append proposals when a rule fails or two rules conflict. A rule changes only after you type your OK, live, in the session that applies it.
 - **Privacy by design.**
@@ -25,7 +25,7 @@ Pantheon ships only the structure. Every rule in it is a starting point for you 
   - **Claude Code pre-tool guard:** blocks agent edits to protected files and to the agent tools' configuration. It reads shell commands the way the shell does, including what runs inside `sh -c`, `eval`, `$( )` and backticks.
 - **A hygiene checker.** `tools/check_folder.py` checks size budgets, router paths, stale cards, waiting items with no date or past 7 days, blanks left to fill, the staging backlog and private terms.
 - **Optional parts:**
-  - `research`: four research ledgers;
+  - `research`: four research ledgers, plus a generated index (one row per entry: status, project, date, `ledger:line`, title, tags) that agents read first; the brief says when it is out of date;
   - `papers`: one digest of settled decisions per deliverable;
   - `coverage`: a map for moving older instruction files into the folder.
 

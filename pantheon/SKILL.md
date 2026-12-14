@@ -51,7 +51,7 @@ Pantheon builds and maintains a knowledge folder: one directory (default `~/rule
 ## B. Add to an existing folder
 - A new rule area: copy `topics/_TEMPLATE.md` to `topics/<area>.md` and add a router row to `CORE.md`. `CORE.md` is protected, so the row needs the owner's OK.
 - A new project: a state card from the template, a line in `projects/INDEX.md`, and a `<name>.context.md` beside the card if the project has background worth keeping.
-- Something learned is worth keeping (a checked result, a dead end, a tool trap): copy `memory/_TEMPLATE.md` to `cache/staging/<short-name>.md` and fill it in; where its kind needs a checker, a different session checks it. The hook promotes it at the next session start, or run `python3 <dir>/tools/promote.py`. Never write to `memory/` by hand.
+- Something learned is worth keeping (a checked result, a dead end, a tool trap): copy `memory/_TEMPLATE.md` to `cache/staging/<short-name>.md` and fill it in; where its kind needs a checker, a different session checks it (a finding no one can check yet may be staged with `status: unverified`; it enters marked UNVERIFIED and is recounted from its evidence before anyone quotes it). The hook promotes it at the next session start, or run `python3 <dir>/tools/promote.py`. Never write to `memory/` by hand.
 - A rule failed or two rules conflict: append a proposal block (format in `improve/README.md`) and tell the owner in one line.
 - Migrating older instruction files: record each source in `COVERAGE.md` (where it landed, and any conflict). Keep the stricter rule until the owner decides.
 - An optional part added later: run the scaffold again with `--with <part>`; it creates only the missing files.
@@ -59,7 +59,7 @@ Pantheon builds and maintains a knowledge folder: one directory (default `~/rule
 ## C. Maintain
 - Run `tools/check_folder.py`; fix every FAIL and report the WARNs.
 - Move closed state-card lines to `projects/state/archive/<project>.md` (append-only). Waiting items asked more than 7 days ago (the brief counts them; the checker lists them and any without a date): re-ask the owner once, then close or re-date each.
-- Candidates still waiting in `cache/staging/`: `python3 <dir>/tools/promote.py --dry-run` says why; fix them or move them out. A memory entry is never edited or deleted; a correction is a new candidate with `supersedes: <ID>`.
+- Candidates still waiting in `cache/staging/`: `python3 <dir>/tools/promote.py --dry-run` says why; fix them or move them out. A memory entry is never edited or deleted; a correction is a new candidate with `supersedes: <ID>`. With the research part, read `memory/research/INDEX.md` before the ledgers; if the brief says it is out of date, run `python3 <dir>/tools/promote.py --reindex`.
 - Review open proposals in one batch: merge duplicates, prefer a code check to more prose, and suggest deletions so `CORE.md` stays small. Applying any rule change needs the owner's typed OK (`improve/README.md`, section 4).
 
 ## Report back

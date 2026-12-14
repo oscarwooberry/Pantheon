@@ -166,7 +166,7 @@ def main():
         ap.error(f"unknown tool(s): {', '.join(sorted(set(tools) - set(TOOLS)))}; known: {', '.join(TOOLS)}")
 
     target = os.path.abspath(os.path.expanduser(a.target))
-    home = os.path.expanduser("~")
+    home = os.path.abspath(os.path.expanduser("~"))
     if target in (home, os.path.dirname(home), os.sep):
         ap.error("choose a folder of its own, such as ~/rules")
     if os.path.exists(target) and not os.path.isdir(target):

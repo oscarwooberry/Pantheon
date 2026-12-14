@@ -269,6 +269,67 @@ expect("REQUIRE_OTHER_TOOL -> claude/main checked by claude/review refused",
        res[0]["id"] is None and "different tool" in res[0]["message"], res)
 expect("REQUIRE_OTHER_TOOL -> claude/main checked by codex/review promoted", res[1]["id"] == "F-003", res)
 
+# 13b. the unverified tier and the generated research index
+U = fresh("unverified", "research")
+UNV = {"kind": "finding", "title": "Method D beats B", "project": "demo", "built_by": "claude/main",
+       "status": "unverified", "scope": "model M x set C x accuracy", "evidence": evidence, "sha256": digest[:16],
+       "tags": "accuracy, set C"}
+stage(U, "unv.md", UNV, "Method D scores 0.81 against 0.74 for B.")
+stage(U, "unv_true.md", dict(UNV, title="Contradiction", verified="true"), "x.")
+stage(U, "unv_high.md", dict(UNV, title="Headline", high_stakes="yes"), "x.")
+stage(U, "unv_neg.md", dict(UNV, kind="negative", title="Negative unverified", reopen_if="a new scorer"), "x.")
+stage(U, "unv_nofile.md", dict(UNV, title="No file", evidence=os.path.join(work, "evidence", "gone.json")), "x.")
+stage(U, "unv_nohash.md", {k: v for k, v in dict(UNV, title="No hash").items() if k != "sha256"}, "x.")
+code, out = promote(U)
+expect("unverified finding -> F-001 with no checker", "PROMOTED  unv.md: added F-001" in out, out)
+led = text(U, "memory/research/findings.md")
+expect("entry marked unverified, says to recount, keeps its tags",
+       "- **F-001 · Method D beats B** (unverified; demo; promoted " in led
+       and "not yet checked: recount it from the evidence file before quoting it." in led
+       and "Tags: accuracy, set C." in led, led)
+expect("unverified + verified: true -> refused",
+       "REFUSED  unv_true.md: verified: true contradicts status: unverified" in out, out)
+expect("unverified + high_stakes -> refused", "REFUSED  unv_high.md: high_stakes: true needs a checked finding" in out, out)
+expect("unverified negative -> refused",
+       "REFUSED  unv_neg.md: status: unverified is allowed only for a finding" in out, out)
+expect("unverified still needs its evidence file",
+       "REFUSED  unv_nofile.md: the evidence file is not on this machine" in out, out)
+expect("unverified still needs sha256", "REFUSED  unv_nohash.md: missing sha256" in out, out)
+idx = text(U, "memory/research/INDEX.md")
+expect("index built: digest, an UNVERIFIED row with ledger:line and tags",
+       "ledger_digest: " in idx and "| F-001 | UNVERIFIED | demo | " in idx
+       and "| memory/research/findings.md:" in idx and "| Method D beats B | accuracy, set C |" in idx, idx)
+code, out = brief(U)
+expect("brief counts the open unverified finding", "Unverified findings: 1 (UNVERIFIED in memory/research/INDEX.md)" in out, out)
+expect("brief: a fresh index is not flagged", "out of date" not in out, out)
+stage(U, "close.md", dict(FINDING, title="Method D beats B", supersedes="F-001"), "Recounted: 0.81 against 0.74, as staged.")
+stage(U, "dup.md", dict(FINDING, title="Method D beats B"), "x.")
+code, out = promote(U, "close.md", "dup.md")
+expect("checked finding that supersedes F-001 may keep its title -> F-002", "PROMOTED  close.md: added F-002" in out, out)
+expect("the same title without supersedes -> still refused", "REFUSED  dup.md: this title is already in" in out, out)
+idx = text(U, "memory/research/INDEX.md")
+expect("index: F-001 superseded by F-002, F-002 confirmed",
+       "| F-001 | superseded by F-002 |" in idx and "| F-002 | confirmed |" in idx, idx)
+code, out = brief(U)
+expect("brief: no open unverified finding left", "Unverified findings" not in out, out)
+with open(os.path.join(U, "memory", "research", "quirks.md"), "a") as f:
+    f.write("- **Q-001 · Pipe | in a title** (demo; promoted 2026-01-01T00:00:00Z)\n  Added by hand to simulate drift.\n")
+code, out = brief(U)
+expect("brief flags an out-of-date index with the fix",
+       "memory/research/INDEX.md is out of date; run python3 " in out and "--reindex" in out, out)
+code, out = promote(U, "--reindex")
+idx = text(U, "memory/research/INDEX.md")
+expect("--reindex rebuilds it; a | in a title is escaped",
+       code == 0 and "Rebuilt memory/research/INDEX.md." in out and "| Q-001 | quirk | demo | 2026-01-01 |" in idx
+       and "Pipe \\| in a title" in idx, out + idx)
+code, out = brief(U)
+expect("brief after --reindex: not flagged", "out of date" not in out, out)
+code, out = promote(N, "--reindex")
+expect("--reindex without the research part says so", code == 0 and "No research part" in out, out)
+p = subprocess.run([sys.executable, "-I", "-B", os.path.join(U, "tools", "check_folder.py"), "--root", U],
+                   capture_output=True, text=True, env=ENV)
+expect("check_folder with the index -> 0 fail", p.stdout.strip().splitlines()[-1].startswith("0 fail"), p.stdout)
+
 # 14. the checker still passes on the folder, and memory holds no staged leftovers
 p = subprocess.run([sys.executable, "-I", "-B", os.path.join(R, "tools", "check_folder.py"), "--root", R],
                    capture_output=True, text=True, env=ENV)
