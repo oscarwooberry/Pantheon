@@ -359,8 +359,7 @@ commands = [
     ("Claude compact", claude["SessionStart"][1]["hooks"][0]["command"], ()),
     ("SessionStart", codex["SessionStart"][0]["hooks"][0]["command"],
      ("hookSpecificOutput", "additionalContext")),
-    ("PostCompact", codex["PostCompact"][0]["hooks"][0]["command"],
-     ("hookSpecificOutput", "additionalContext")),
+    ("PostCompact", codex["PostCompact"][0]["hooks"][0]["command"], ("systemMessage",)),
     ("Antigravity", agy["SessionStart"][0]["command"], ("injectSteps", 0, "systemMessage", "systemMessage")),
     ("Gemini startup", gemini["SessionStart"][0]["hooks"][0]["command"],
      ("hookSpecificOutput", "additionalContext")),
@@ -376,9 +375,12 @@ for event, command, keys in commands:
     proc = subprocess.run(shlex.split(command), input="{}", capture_output=True, text=True,
                           env=env, check=True)
     payload = json.loads(proc.stdout) if keys else proc.stdout
-    if event in ("SessionStart", "PostCompact"):
+    if event == "SessionStart":
         expect(f"{event} sets the Codex event name",
                payload["hookSpecificOutput"]["hookEventName"] == event, payload)
+    if event == "PostCompact":
+        expect("PostCompact uses common fields only and never prints the brief",
+               set(payload) == {"systemMessage"} and "Live state cards" not in proc.stdout, payload)
     context = payload
     for key in keys:
         context = context[key]

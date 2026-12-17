@@ -223,7 +223,7 @@ Claude Code wiring: merge this into `~/.claude/settings.json`, keeping every ent
 Checks worth adding to the guard once a prose rule has failed twice, for example: deleting any file outside `cache/`; destructive git commands (force push, hard reset) on shared branches; commit messages with lines you don't want; starting costly jobs or paid services without your OK; recursive scans of very large folders.
 
 
-**Codex and Antigravity:** Run the scaffold with `--tools codex,antigravity --dry-run` and merge the separately printed hook definitions into the indicated user files after review. Both call the same verified promotion code as Claude Code. Codex runs it on `SessionStart` and `PostCompact`; approve the hook definitions in the desktop app’s Settings > Hooks or in the CLI’s `/hooks`. Antigravity runs it on `SessionStart`. The Antigravity adapter uses the startup event only. Use one promotion hook per event, and keep the manual promotion command for sessions without a hook. For an existing folder, scaffold a separate scratch folder to get the updated `tools/session_brief.py`. Review the diff before replacing the installed script. The scaffold preserves existing files.
+**Codex and Antigravity:** Run the scaffold with `--tools codex,antigravity --dry-run` and merge the separately printed hook definitions into the indicated user files after review. Both call the same verified promotion code as Claude Code. Codex runs it on `SessionStart` and `PostCompact`. On `PostCompact` it prints only the one-line promotion notice, because that event accepts only the common output fields and shows them in the chat. Approve the hook definitions in the desktop app’s Settings > Hooks or in the CLI’s `/hooks`. Antigravity runs it on `SessionStart`. The Antigravity adapter uses the startup event only. Use one promotion hook per event, and keep the manual promotion command for sessions without a hook. For an existing folder, scaffold a separate scratch folder to get the updated `tools/session_brief.py`. Review the diff before replacing the installed script. The scaffold preserves existing files.
 
 **Gemini CLI and Cursor:** Select `--tools gemini,cursor` to print the corresponding setup. Gemini CLI promotes on `SessionStart` and `PreCompress` using `~/.gemini/settings.json`. Cursor promotes on `sessionStart` and `preCompact` using `~/.cursor/hooks.json`. Startup supplies the brief to the agent. The two pre-compaction hooks perform promotion and show its status before compaction. These recipes use a shell with `python3` on PATH.
 
@@ -939,10 +939,12 @@ def main():
         out = (data[:MAX_BYTES].decode("utf-8", errors="ignore").rstrip()
                + f"\n[brief cut at {MAX_BYTES} bytes; read projects/state/ directly]\n")
     if args.harness == "codex":
-        hook_event = "PostCompact" if event == "compact" else "SessionStart"
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": hook_event, "additionalContext": out,
-        }}))
+        # Codex's PostCompact output takes only the common fields, and its systemMessage shows
+        # in the chat, so a compaction gets the one-line promotion news, never the whole brief.
+        response = ({"systemMessage": news[0]} if news else {}) if event == "compact" else {
+            "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": out},
+        }
+        print(json.dumps(response))
     elif args.harness == "antigravity":
         print(json.dumps({"injectSteps": [{"systemMessage": {"systemMessage": out}}]}))
     elif args.harness == "gemini":
